@@ -12,4 +12,6 @@ wheels/
 # Cached downloads
 data/
 db/models_index.json
+bench/results/
+bench/assets/*.mp4
 

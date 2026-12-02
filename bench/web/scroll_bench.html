@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Codex Power-Bench — Scroll &amp; Compositor Stress</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.78);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    padding: 14px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #status { font-weight: 600; color: #38bdf8; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 18px;
+    padding: 20px 24px;
+  }
+  .card {
+    background: linear-gradient(145deg, #1e293b, #0f172a);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .banner {
+    height: 150px;
+    border-radius: 10px;
+    position: relative;
+    overflow: hidden;
+  }
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    width: fit-content;
+  }
+  h3 { font-size: 16px; line-height: 1.3; }
+  p { font-size: 13px; color: #94a3b8; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <div>⚡ <strong>power-bench</strong> — Scroll + Compositor Benchmark</div>
+  <div id="status">Iniciando...</div>
+</header>
+<main class="grid" id="feed"></main>
+<script>
+(function() {
+  const params = new URLSearchParams(window.location.search);
+  const durationSec = parseFloat(params.get("duration") || "20");
+  const targetHz = parseFloat(params.get("hz") || "60");
+  const budgetMs = (1000.0 / targetHz) * 1.2; // 20% tolerancia sobre 16.67ms o 8.33ms
+
+  // Generar 180 tarjetas pesadas con gradientes + canvas para simular feed moderno
+  const feed = document.getElementById("feed");
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 180; i++) {
+    const card = document.createElement("article");
+    card.className = "card";
+    const h1 = (i * 29) % 360;
+    const h2 = (h1 + 55) % 360;
+    card.innerHTML = `
+      <div class="banner" style="background: linear-gradient(135deg, hsl(${h1}, 70%, 35%), hsl(${h2}, 75%, 22%));">
+        <svg width="100%" height="100%" viewBox="0 0 320 150" preserveAspectRatio="none">
+          <path d="M0,120 Q80,${20 + (i % 70)} 160,80 T320,${40 + (i % 60)} L320,150 L0,150 Z" fill="rgba(255,255,255,0.12)" />
+          <circle cx="${40 + (i * 19) % 240}" cy="${30 + (i * 13) % 80}" r="${18 + (i % 20)}" fill="rgba(255,255,255,0.16)" />
+        </svg>
+      </div>
+      <span class="badge">CARD #${i + 1} · ${targetHz}Hz</span>
+      <h3>Simulación de feed moderno con backdrop-blur, sombras y SVG</h3>
+      <p>Medición de fluidez real del navegador y compositor Wayland bajo distintos techos de CPU, GPU y núcleos híbridos.</p>
+    `;
+    frag.appendChild(card);
+  }
+  feed.appendChild(frag);
+
+  const statusEl = document.getElementById("status");
+  const deltas = [];
+  let startTs = null;
+  let lastTs = null;
+  let direction = 1;
+  let scrollY = 0;
+
+  function percentile(sorted, p) {
+    if (!sorted.length) return 0;
+    const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+    return sorted[idx];
+  }
+
+  function step(ts) {
+    if (startTs === null) {
+      startTs = ts;
+      lastTs = ts;
+      requestAnimationFrame(step);
+      return;
+    }
+
+    const dt = ts - lastTs;
+    lastTs = ts;
+    if (dt > 0 && dt < 1000) {
+      deltas.push(dt);
+    }
+
+    const elapsedSec = (ts - startTs) / 1000.0;
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+
+    // Scroll suave y continuo (px/s proporcional al tiempo real)
+    scrollY += direction * (dt * 0.85);
+    if (scrollY >= maxScroll) {
+      scrollY = maxScroll;
+      direction = -1;
+    } else if (scrollY <= 0) {
+      scrollY = 0;
+      direction = 1;
+    }
+    window.scrollTo(0, scrollY);
+
+    if (elapsedSec < durationSec) {
+      statusEl.textContent = `Midiendo ${elapsedSec.toFixed(1)}s / ${durationSec}s (frames: ${deltas.length})`;
+      requestAnimationFrame(step);
+    } else {
+      const sorted = deltas.slice().sort((a, b) => a - b);
+      const sum = deltas.reduce((a, b) => a + b, 0);
+      const avgMs = deltas.length ? sum / deltas.length : 0;
+      const avgFps = avgMs > 0 ? 1000.0 / avgMs : 0;
+      const jankFrames = deltas.filter(d => d > budgetMs).length;
+      const stutterPct = deltas.length ? (jankFrames / deltas.length) * 100.0 : 0;
+
+      const payload = {
+        target_hz: targetHz,
+        budget_ms: Number(budgetMs.toFixed(2)),
+        total_frames: deltas.length,
+        avg_fps: Number(avgFps.toFixed(1)),
+        avg_ms: Number(avgMs.toFixed(2)),
+        p50_ms: Number(percentile(sorted, 50).toFixed(2)),
+        p95_ms: Number(percentile(sorted, 95).toFixed(2)),
+        p99_ms: Number(percentile(sorted, 99).toFixed(2)),
+        max_ms: Number((sorted[sorted.length - 1] || 0).toFixed(2)),
+        jank_frames: jankFrames,
+        stutter_pct: Number(stutterPct.toFixed(2))
+      };
+
+      statusEl.textContent = `Listo: ${payload.avg_fps} FPS | P99: ${payload.p99_ms}ms | Stutters: ${payload.stutter_pct}%`;
+      fetch("/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    }
+  }
+
+  // Pequeña espera de 600ms para que el navegador termine el layout inicial
+  setTimeout(() => requestAnimationFrame(step), 600);
+})();
+</script>
+</body>
+</html>
