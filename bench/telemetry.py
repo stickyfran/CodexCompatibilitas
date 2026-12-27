@@ -62,6 +62,23 @@ def read_battery_status() -> str:
     return _read_str(os.path.join(bat_dir, "status")) or "Unknown"
 
 
+def read_battery_capacity() -> Optional[int]:
+    bat_dir = _find_battery_dir()
+    if not bat_dir:
+        return None
+    return _read_int(os.path.join(bat_dir, "capacity"))
+
+
+def _trimmed_mean(values: List[float], trim_ratio: float = 0.1) -> Optional[float]:
+    if not values:
+        return None
+    s = sorted(values)
+    n = len(s)
+    k = int(n * trim_ratio)
+    trimmed = s[k:n - k] if n - 2 * k >= 1 else s
+    return statistics.mean(trimmed)
+
+
 def read_tcpu_celsius() -> Optional[float]:
     for z in glob.glob("/sys/class/thermal/thermal_zone*"):
         ztype = _read_str(os.path.join(z, "type"))
@@ -181,14 +198,21 @@ class TelemetrySampler:
             return round(min(100.0, (delta / total_cpu_us) * 100.0), 1)
 
         bat_avg = round(statistics.mean(self._bat_samples), 2) if self._bat_samples else None
+        bat_trimmed = round(_trimmed_mean(self._bat_samples, 0.1), 2) if self._bat_samples else None
         bat_med = round(statistics.median(self._bat_samples), 2) if self._bat_samples else None
-        bat_joules = round(bat_avg * duration, 2) if bat_avg is not None else None
+        bat_std = round(statistics.stdev(self._bat_samples), 2) if len(self._bat_samples) >= 2 else 0.0
+        bat_effective = bat_trimmed if bat_trimmed is not None else bat_avg
+        bat_joules = round(bat_effective * duration, 2) if bat_effective is not None else None
 
         return {
             "duration_s": round(duration, 2),
             "battery_status": read_battery_status(),
-            "battery_avg_w": bat_avg,
+            "battery_capacity_pct": read_battery_capacity(),
+            "battery_avg_w": bat_effective,
+            "battery_raw_avg_w": bat_avg,
             "battery_median_w": bat_med,
+            "battery_std_w": bat_std,
+            "battery_samples": len(self._bat_samples),
             "battery_joules": bat_joules,
             "rapl_pkg_w": round(pkg_j / duration, 2) if pkg_j is not None else None,
             "rapl_pkg_joules": round(pkg_j, 2) if pkg_j is not None else None,
@@ -209,6 +233,7 @@ def check_sensors_summary() -> Dict[str, Any]:
     gt0 = _find_drm_gt_dir("gt0")
     return {
         "battery_status": read_battery_status(),
+        "battery_capacity_pct": read_battery_capacity(),
         "battery_w": round(read_battery_watts(), 2) if read_battery_watts() is not None else None,
         "rapl_readable": _read_int("/sys/class/powercap/intel-rapl:0/energy_uj") is not None,
         "gpu_rc6_readable": bool(gt0 and _read_int(os.path.join(gt0, "rc6_residency_ms")) is not None),

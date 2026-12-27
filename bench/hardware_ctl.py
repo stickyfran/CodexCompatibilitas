@@ -148,14 +148,52 @@ def _is_bt_blocked() -> bool:
         return False
 
 
+P_CORES = list(range(0, 12))
+E_CORES = list(range(12, 20))
+LPE_CORES = [20, 21]
+
+
+def _set_per_core_max_freq(p_mhz: Optional[int], e_mhz: Optional[int], lpe_mhz: Optional[int]) -> None:
+    for cid in P_CORES:
+        f = f"/sys/devices/system/cpu/cpu{cid}/cpufreq/scaling_max_freq"
+        info_f = f"/sys/devices/system/cpu/cpu{cid}/cpufreq/cpuinfo_max_freq"
+        if os.path.exists(f):
+            target = str(int(p_mhz * 1000)) if p_mhz else _read(info_f)
+            if target:
+                _write(f, target)
+    for cid in E_CORES:
+        f = f"/sys/devices/system/cpu/cpu{cid}/cpufreq/scaling_max_freq"
+        info_f = f"/sys/devices/system/cpu/cpu{cid}/cpufreq/cpuinfo_max_freq"
+        if os.path.exists(f):
+            target = str(int(e_mhz * 1000)) if e_mhz else _read(info_f)
+            if target:
+                _write(f, target)
+    for cid in LPE_CORES:
+        f = f"/sys/devices/system/cpu/cpu{cid}/cpufreq/scaling_max_freq"
+        info_f = f"/sys/devices/system/cpu/cpu{cid}/cpufreq/cpuinfo_max_freq"
+        if os.path.exists(f):
+            target = str(int(lpe_mhz * 1000)) if lpe_mhz else _read(info_f)
+            if target:
+                _write(f, target)
+
+
+def _set_governor(gov: str) -> None:
+    for g in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"):
+        _write(g, gov)
+
+
 def capture_snapshot() -> Dict[str, Any]:
     online_map: Dict[int, int] = {}
+    max_freq_map: Dict[int, str] = {}
     for cpu_dir in sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*")):
         cid = int(os.path.basename(cpu_dir)[3:])
         online_file = os.path.join(cpu_dir, "online")
         if os.path.exists(online_file):
             val = _read(online_file)
             online_map[cid] = int(val) if val.isdigit() else 1
+        mf = os.path.join(cpu_dir, "cpufreq/scaling_max_freq")
+        if os.path.exists(mf):
+            max_freq_map[cid] = _read(mf)
 
     usb_ctrl_map: Dict[str, str] = {}
     for p in glob.glob("/sys/bus/usb/devices/*/power/control"):
@@ -171,16 +209,23 @@ def capture_snapshot() -> Dict[str, Any]:
         pass
 
     return {
+        "pstate_status": _read(f"{PSTATE_DIR}/status"),
+        "hwp_dynamic_boost": _read(f"{PSTATE_DIR}/hwp_dynamic_boost"),
+        "scaling_governor": _read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
         "no_turbo": _read(f"{PSTATE_DIR}/no_turbo"),
         "max_perf_pct": _read(f"{PSTATE_DIR}/max_perf_pct"),
         "rapl_pl1_uw": _read(f"{RAPL_DIR}/constraint_0_power_limit_uw"),
+        "rapl_pl1_win_us": _read(f"{RAPL_DIR}/constraint_0_time_window_us"),
         "rapl_pl2_uw": _read(f"{RAPL_DIR}/constraint_1_power_limit_uw"),
+        "rapl_pl4_uw": _read(f"{RAPL_DIR}/constraint_2_power_limit_uw"),
         "gpu_max_mhz": _read(f"{GPU_GT0_DIR}/rps_max_freq_mhz"),
         "gpu_boost_mhz": _read(f"{GPU_GT0_DIR}/rps_boost_freq_mhz"),
+        "slpc_ignore_eff_freq": _read(f"{GPU_GT0_DIR}/slpc_ignore_eff_freq"),
         "platform_profile": _read(PROFILE_PATH),
         "epp": _read("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference"),
         "ppd_profile": ppd_profile,
         "online_map": online_map,
+        "max_freq_map": max_freq_map,
         "bt_blocked": _is_bt_blocked(),
         "usb_ctrl_map": usb_ctrl_map,
         "dirty_writeback": _read("/proc/sys/vm/dirty_writeback_centisecs"),
@@ -216,6 +261,12 @@ def apply_preset(preset: Dict[str, Any], display_info: Dict[str, Any]) -> None:
     # 1. Traer primero todos los cores online y sincronizar power-profiles-daemon
     _set_online_cpus([])
 
+    # Resetear intel_pstate mode primero (active por defecto)
+    desired_pstate = str(preset.get("pstate_mode", "active"))
+    if _read(f"{PSTATE_DIR}/status") != desired_pstate:
+        _write(f"{PSTATE_DIR}/status", desired_pstate)
+        time.sleep(0.15)
+
     if "platform_profile" in preset:
         ppd_map = {"quiet": "power-saver", "balanced": "balanced", "performance": "performance"}
         ppd_target = ppd_map.get(str(preset["platform_profile"]), "balanced")
@@ -223,19 +274,53 @@ def apply_preset(preset: Dict[str, Any], display_info: Dict[str, Any]) -> None:
         time.sleep(0.2)
         _write(PROFILE_PATH, str(preset["platform_profile"]))
 
+    # Re-asegurar pstate_mode por si PPD lo tocó
+    if _read(f"{PSTATE_DIR}/status") != desired_pstate:
+        _write(f"{PSTATE_DIR}/status", desired_pstate)
+
+    if desired_pstate == "passive" and "scaling_governor" in preset:
+        _set_governor(str(preset["scaling_governor"]))
+    elif desired_pstate == "active":
+        _set_governor(str(preset.get("scaling_governor", "powersave")))
+
+    if "hwp_dynamic_boost" in preset:
+        _write(f"{PSTATE_DIR}/hwp_dynamic_boost", str(preset["hwp_dynamic_boost"]))
+    else:
+        _write(f"{PSTATE_DIR}/hwp_dynamic_boost", "0")
+
     if "no_turbo" in preset:
         _write(f"{PSTATE_DIR}/no_turbo", str(preset["no_turbo"]))
     if "max_perf_pct" in preset:
         _write(f"{PSTATE_DIR}/max_perf_pct", str(preset["max_perf_pct"]))
+
+    # Resetear/aplicar topes de frecuencia por tipo de core
+    _set_per_core_max_freq(
+        preset.get("p_max_mhz"),
+        preset.get("e_max_mhz"),
+        preset.get("lpe_max_mhz"),
+    )
+
     if "rapl_pl1_w" in preset:
         _write(f"{RAPL_DIR}/constraint_0_power_limit_uw", str(int(preset["rapl_pl1_w"] * 1_000_000)))
+    if "rapl_pl1_win_s" in preset:
+        _write(f"{RAPL_DIR}/constraint_0_time_window_us", str(int(preset["rapl_pl1_win_s"] * 1_000_000)))
     if "rapl_pl2_w" in preset:
         _write(f"{RAPL_DIR}/constraint_1_power_limit_uw", str(int(preset["rapl_pl2_w"] * 1_000_000)))
+    if "rapl_pl4_w" in preset:
+        _write(f"{RAPL_DIR}/constraint_2_power_limit_uw", str(int(preset["rapl_pl4_w"] * 1_000_000)))
+    else:
+        _write(f"{RAPL_DIR}/constraint_2_power_limit_uw", "120000000")
+
     if "gpu_max_mhz" in preset:
         mhz = str(int(preset["gpu_max_mhz"]))
         _write(f"{GPU_GT0_DIR}/rps_max_freq_mhz", mhz)
         _write(f"{GPU_GT0_DIR}/rps_boost_freq_mhz", mhz)
-    if "epp" in preset:
+    if "slpc_ignore_eff_freq" in preset:
+        _write(f"{GPU_GT0_DIR}/slpc_ignore_eff_freq", str(preset["slpc_ignore_eff_freq"]))
+    else:
+        _write(f"{GPU_GT0_DIR}/slpc_ignore_eff_freq", "0")
+
+    if "epp" in preset and desired_pstate == "active":
         for epp_file in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference"):
             _write(epp_file, str(preset["epp"]))
 
@@ -279,18 +364,34 @@ def restore_snapshot(snap: Dict[str, Any]) -> None:
         _set_ppd_profile(snap["ppd_profile"])
         time.sleep(0.2)
 
+    if snap.get("pstate_status"):
+        _write(f"{PSTATE_DIR}/status", snap["pstate_status"])
+        time.sleep(0.15)
+    if snap.get("scaling_governor"):
+        _set_governor(snap["scaling_governor"])
+    if snap.get("hwp_dynamic_boost"):
+        _write(f"{PSTATE_DIR}/hwp_dynamic_boost", snap["hwp_dynamic_boost"])
     if snap.get("no_turbo"):
         _write(f"{PSTATE_DIR}/no_turbo", snap["no_turbo"])
     if snap.get("max_perf_pct"):
         _write(f"{PSTATE_DIR}/max_perf_pct", snap["max_perf_pct"])
+    for cid, mf_val in snap.get("max_freq_map", {}).items():
+        if mf_val:
+            _write(f"/sys/devices/system/cpu/cpu{cid}/cpufreq/scaling_max_freq", mf_val)
     if snap.get("rapl_pl1_uw"):
         _write(f"{RAPL_DIR}/constraint_0_power_limit_uw", snap["rapl_pl1_uw"])
+    if snap.get("rapl_pl1_win_us"):
+        _write(f"{RAPL_DIR}/constraint_0_time_window_us", snap["rapl_pl1_win_us"])
     if snap.get("rapl_pl2_uw"):
         _write(f"{RAPL_DIR}/constraint_1_power_limit_uw", snap["rapl_pl2_uw"])
+    if snap.get("rapl_pl4_uw"):
+        _write(f"{RAPL_DIR}/constraint_2_power_limit_uw", snap["rapl_pl4_uw"])
     if snap.get("gpu_max_mhz"):
         _write(f"{GPU_GT0_DIR}/rps_max_freq_mhz", snap["gpu_max_mhz"])
     if snap.get("gpu_boost_mhz"):
         _write(f"{GPU_GT0_DIR}/rps_boost_freq_mhz", snap["gpu_boost_mhz"])
+    if snap.get("slpc_ignore_eff_freq"):
+        _write(f"{GPU_GT0_DIR}/slpc_ignore_eff_freq", snap["slpc_ignore_eff_freq"])
     if snap.get("platform_profile"):
         _write(PROFILE_PATH, snap["platform_profile"])
     if snap.get("epp"):

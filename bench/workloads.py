@@ -253,3 +253,199 @@ def run_burst(iterations: int = 35) -> Dict[str, Any]:
         "workers": 4,
         "elapsed_s": round(elapsed, 3),
     }
+
+
+def _io_cache_root() -> str:
+    _, uid, gid, env = _desktop_user_env()
+    root = os.path.join(env["HOME"], ".cache", "power-bench-io")
+    os.makedirs(root, exist_ok=True)
+    try:
+        os.chown(root, uid, gid)
+    except OSError:
+        pass
+    return root
+
+
+def _deterministic_bytes(size: int, seed: int) -> bytes:
+    # Mezcla determinista pseudoaleatoria sin depender de urandom ni /dev/zero
+    base_len = min(size, 65536)
+    chunk = bytearray(base_len)
+    val = (seed + 1) * 1315423911
+    for i in range(0, base_len, 8):
+        val = (val * 6364136223846793005 + 1442695040888963407) & 0xFFFFFFFFFFFFFFFF
+        end = min(i + 8, base_len)
+        chunk[i:end] = val.to_bytes(8, "little")[: end - i]
+    if size <= base_len:
+        return bytes(chunk[:size])
+    repeats, rem = divmod(size, base_len)
+    return bytes(chunk) * repeats + bytes(chunk[:rem])
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            blk = f.read(1024 * 1024)
+            if not blk:
+                break
+            h.update(blk)
+    return h.hexdigest()
+
+
+def run_file_io_copy(size_mb: int = 128) -> Dict[str, Any]:
+    """Copia real en NVMe (~60% archivos medianos + ~40% pequeños) con fsync y verificación SHA-256."""
+    io_root = _io_cache_root()
+    work_dir = tempfile.mkdtemp(prefix="copy-", dir=io_root)
+    src_dir = os.path.join(work_dir, "src")
+    dst_dir = os.path.join(work_dir, "dst")
+    big_dir = os.path.join(src_dir, "large")
+    small_dir = os.path.join(src_dir, "small")
+    os.makedirs(big_dir, exist_ok=True)
+    os.makedirs(small_dir, exist_ok=True)
+
+    try:
+        total_bytes = max(1, int(size_mb)) * 1024 * 1024
+        large_target = int(total_bytes * 0.60)
+        small_target = total_bytes - large_target
+
+        # ~60% archivos medianos (hasta 8 MB cada uno)
+        chunk_size = min(8 * 1024 * 1024, max(1024 * 1024, large_target))
+        written_large = 0
+        idx = 0
+        sample_rel: Optional[str] = None
+        while written_large < large_target:
+            sz = min(chunk_size, large_target - written_large)
+            fpath = os.path.join(big_dir, f"blob_{idx:03d}.bin")
+            with open(fpath, "wb") as f:
+                f.write(_deterministic_bytes(sz, idx))
+            if sample_rel is None:
+                sample_rel = os.path.relpath(fpath, src_dir)
+            written_large += sz
+            idx += 1
+
+        # ~40% archivos pequeños (hasta 200 archivos de 64–256 KB)
+        small_count = max(10, min(200, small_target // (64 * 1024)))
+        small_written = 0
+        for i in range(small_count):
+            remaining = small_target - small_written
+            if remaining <= 0:
+                break
+            target_sz = (64 + ((i * 37) % 193)) * 1024
+            if i == small_count - 1:
+                sz = remaining
+            else:
+                sz = min(target_sz, remaining)
+            fpath = os.path.join(small_dir, f"item_{i:03d}.dat")
+            with open(fpath, "wb") as f:
+                f.write(_deterministic_bytes(sz, 1000 + i))
+            small_written += sz
+
+        actual_bytes = written_large + small_written
+        os.sync()
+        sample_hash_src = _sha256_file(os.path.join(src_dir, sample_rel)) if sample_rel else None
+
+        # Medir copia real + fsync + verificación
+        t0 = time.monotonic()
+        shutil.copytree(src_dir, dst_dir)
+        os.sync()
+        hash_ok = True
+        if sample_rel and sample_hash_src:
+            hash_ok = _sha256_file(os.path.join(dst_dir, sample_rel)) == sample_hash_src
+        elapsed = max(0.001, time.monotonic() - t0)
+
+        files_copied = sum(len(files) for _, _, files in os.walk(dst_dir))
+        actual_mb = actual_bytes / (1024 * 1024)
+        return {
+            "size_mb": round(actual_mb, 2),
+            "files_copied": files_copied,
+            "elapsed_s": round(elapsed, 3),
+            "throughput_mb_s": round(actual_mb / elapsed, 1),
+            "hash_verified": hash_ok,
+        }
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        try:
+            if os.path.isdir(io_root) and not os.listdir(io_root):
+                os.rmdir(io_root)
+        except OSError:
+            pass
+
+
+def run_archive_sim(size_mb: int = 64) -> Dict[str, Any]:
+    """Empaquetado y descompresión en NVMe real (texto + binario) simulando build/backup."""
+    io_root = _io_cache_root()
+    work_dir = tempfile.mkdtemp(prefix="arch-", dir=io_root)
+    src_dir = os.path.join(work_dir, "src")
+    extract_dir = os.path.join(work_dir, "extracted")
+    os.makedirs(src_dir, exist_ok=True)
+    os.makedirs(extract_dir, exist_ok=True)
+
+    use_zstd = shutil.which("zstd") is not None and shutil.which("tar") is not None
+    archive_path = os.path.join(work_dir, "bundle.tar.zst" if use_zstd else "bundle.tar.gz")
+    method = "tar+zstd" if use_zstd else "tar+gzip"
+
+    try:
+        total_bytes = max(1, int(size_mb)) * 1024 * 1024
+        # 50% texto repetitivo (tipo código fuente) + 50% binario pseudoaleatorio
+        num_files = max(8, min(64, int(size_mb)))
+        per_file = max(65536, total_bytes // num_files)
+        text_template = (
+            "function benchmarkWorkload(index, value) { return (index * 31 + value) ^ 0x5A5A; }\n" * 64
+        ).encode("utf-8")
+
+        actual_bytes = 0
+        for i in range(num_files):
+            if i % 2 == 0:
+                reps, rem = divmod(per_file, len(text_template))
+                payload = text_template * reps + text_template[:rem]
+                fname = os.path.join(src_dir, f"module_{i:03d}.js")
+            else:
+                payload = _deterministic_bytes(per_file, 2000 + i)
+                fname = os.path.join(src_dir, f"asset_{i:03d}.bin")
+            with open(fname, "wb") as f:
+                f.write(payload)
+            actual_bytes += len(payload)
+
+        os.sync()
+        t0 = time.monotonic()
+        if use_zstd:
+            subprocess.check_call(
+                ["tar", "-I", "zstd -T0 -3", "-cf", archive_path, "-C", src_dir, "."],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            os.sync()
+            subprocess.check_call(
+                ["tar", "-I", "zstd -T0", "-xf", archive_path, "-C", extract_dir],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            subprocess.check_call(
+                ["tar", "-czf", archive_path, "-C", src_dir, "."],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            os.sync()
+            subprocess.check_call(
+                ["tar", "-xzf", archive_path, "-C", extract_dir],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        os.sync()
+        elapsed = max(0.001, time.monotonic() - t0)
+        actual_mb = actual_bytes / (1024 * 1024)
+        return {
+            "method": method,
+            "size_mb": round(actual_mb, 2),
+            "files": num_files,
+            "elapsed_s": round(elapsed, 3),
+            "throughput_mb_s": round(actual_mb / elapsed, 1),
+        }
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        try:
+            if os.path.isdir(io_root) and not os.listdir(io_root):
+                os.rmdir(io_root)
+        except OSError:
+            pass
