@@ -12,8 +12,8 @@ PlasmaExtras.Representation {
 
     Layout.minimumWidth: 285
     Layout.preferredWidth: 305
-    Layout.minimumHeight: 260
-    Layout.preferredHeight: 275
+    Layout.minimumHeight: 285
+    Layout.preferredHeight: 300
 
     header: RowLayout {
         Layout.fillWidth: true
@@ -290,13 +290,17 @@ PlasmaExtras.Representation {
                             Layout.alignment: Qt.AlignHCenter
                         }
                         QQC2.Label {
-                            text: "7 hilos · 6W"
+                            text: "Máx. batería"
                             font.pixelSize: 10
                             opacity: 0.85
                             color: btnEcoUltra.isActive ? "#DCFCE7" : Kirigami.Theme.textColor
                             Layout.alignment: Qt.AlignHCenter
                         }
                     }
+
+                    QQC2.ToolTip.visible: maEcoUltra.containsMouse
+                    QQC2.ToolTip.delay: 300
+                    QQC2.ToolTip.text: "7 hilos (1P + 4E + 2LP-E)\nP 1.4 GHz / E 2.8 GHz · GPU 1000 MHz\nRAPL 6W / 8W / PL4 15W · power-saver\n~3.4W Package (máx. autonomía)"
 
                     MouseArea {
                         id: maEcoUltra
@@ -336,13 +340,17 @@ PlasmaExtras.Representation {
                             Layout.alignment: Qt.AlignHCenter
                         }
                         QQC2.Label {
-                            text: "P2.4 · 22 hilos"
+                            text: "Fluido · -48% W"
                             font.pixelSize: 10
                             opacity: 0.85
                             color: btnEco120.isActive ? "#E0F2FE" : Kirigami.Theme.textColor
                             Layout.alignment: Qt.AlignHCenter
                         }
                     }
+
+                    QQC2.ToolTip.visible: maEco120.containsMouse
+                    QQC2.ToolTip.delay: 300
+                    QQC2.ToolTip.text: "22 hilos online (sin riesgo en suspensión)\nP 2.4 GHz / E 3.8 GHz · GPU 1400 MHz\nRAPL 20W / 28W / PL4 45W · 120 Hz\n~5.2W Package · 116 FPS · ~59 °C"
 
                     MouseArea {
                         id: maEco120
@@ -382,13 +390,17 @@ PlasmaExtras.Representation {
                             Layout.alignment: Qt.AlignHCenter
                         }
                         QQC2.Label {
-                            text: "22 hilos · 65W"
+                            text: "Potencia máx."
                             font.pixelSize: 10
                             opacity: 0.8
                             color: btnEcoOff.isActive ? "#E2E8F0" : Kirigami.Theme.textColor
                             Layout.alignment: Qt.AlignHCenter
                         }
                     }
+
+                    QQC2.ToolTip.visible: maEcoOff.containsMouse
+                    QQC2.ToolTip.delay: 300
+                    QQC2.ToolTip.text: "Stock de fábrica (22 hilos libres)\nTurbo hasta 4.5/4.8 GHz · GPU 2250 MHz\nRAPL 65W / 65W / PL4 120W · balanced\nIdeal enchufado o para compilar"
 
                     MouseArea {
                         id: maEcoOff
@@ -401,6 +413,23 @@ PlasmaExtras.Representation {
                             }
                         }
                     }
+                }
+            }
+
+            // Línea de detalle contextual (hover o modo activo)
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 10
+                opacity: 0.65
+                elide: Text.ElideRight
+                text: {
+                    if (maEcoUltra.containsMouse) return "7 hilos · P 1.4 / E 2.8 GHz · 6W/15W · GPU 1000 MHz";
+                    if (maEco120.containsMouse)   return "22 hilos · P 2.4 / E 3.8 GHz · 20W/45W · GPU 1400 MHz";
+                    if (maEcoOff.containsMouse)   return "22 hilos · Turbo libre · 65W/120W · GPU 2250 MHz";
+                    if (fullRep.plasmoidItem.ecoMode === "ultra")  return "Activo: 7 hilos · P 1.4 / E 2.8 GHz · 6W · GPU 1000";
+                    if (fullRep.plasmoidItem.ecoMode === "eco120") return "Activo: 22 hilos · P 2.4 / E 3.8 GHz · 20W · GPU 1400";
+                    return "Activo: Stock · 22 hilos · 65W/120W · GPU 2250";
                 }
             }
         }
