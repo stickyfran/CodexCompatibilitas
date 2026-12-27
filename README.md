@@ -149,6 +149,7 @@ cd fixes/<modelo-seleccionado>/
 - [`fixes/`](fixes/): Catálogo de 10.221 carpetas organizadas por modelo conteniendo sus scripts de aprovisionamiento `install-all.sh`.
 - [`kde/`](kde/): Widget de KDE Plasma 6 (`org.kes.displaycontrol`), perfiles Pareto (`ultra-eco`), hooks de `systemd-sleep` / PowerDevil y reglas Zero-Daemon.
 - [`bench/`](bench/): Suite de benchmarking Energía vs. Fluidez ([`codex-bench.sh`](codex-bench.sh)) para encontrar la frontera de Pareto en cualquier laptop.
+- [`docs/BENCHMARKS_S5506MA.md`](docs/BENCHMARKS_S5506MA.md): Resultados completos (23 presets), topología SMT real y perfiles ganadores para ASUS Vivobook S 15 OLED (Meteor Lake-H).
 - [`src/deepslop/`](src/deepslop/): Motor CLI, parsers de catálogos OEM, descargador multi-hilo y generador de parches.
 - [`docs/`](docs/): Documentación técnica adicional y desgloses por familia de hardware.
 - [`BUILD.md`](BUILD.md): Guía técnica completa de compilación, empaquetado, requisitos de kernel y CI/CD.
