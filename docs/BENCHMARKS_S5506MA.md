@@ -74,4 +74,21 @@ Resultados de las pruebas reproducibles ejecutadas con [`codex-bench.sh`](../cod
 | **`eq_r2_p2800_gpu1400_bal`** | 120 | 8.55 | 10.33 | **13.05 (0)** | 14.97 | **12.56** ±0.14 | 117.80 / 13ms / 1.44% | 2695.8 / 13.3J | 0.24s / 7.33J | 4.26s / 66.6J | 2610 RPM |
 | `eq_r2_stock_baseline` | 120 | 11.44 | 13.69 | 16.88 (0) | 23.31 | **18.20** ±0.16 | 119.40 / 9ms / 0.47% | 5142.6 / 13.1J | 0.15s / 6.93J | 3.11s / 115.5J | 2940 RPM |
 
-> **Nota `turbostat` (PC-states):** Incluso con los núcleos en **93.6% C10** y solo **1.00% `Busy%`**, mientras el escritorio Wayland está activo (`eDP-1` encendido, receptor USB Logitech `3-3` en `on`, ~1500 IRQ/s), `Pkg%pc8` y `Pk%pc10` permanecen en `0.00%` y el *uncore* en `1700 MHz` (~2.0 W de piso fijo del paquete).
+## 💤 Hallazgo Crítico: Bloqueador de `PC8/PC10` (`PMC0:XHCI` / Dongle USB Logitech)
+
+Mediante `turbostat` y `/sys/kernel/debug/pmc_core/ltr_show` se confirmó que:
+- El driver gráfico `i915` ya venía óptimo de fábrica (`enable_psr=2`, `enable_psr2_sel_fetch=Y`, `enable_fbc=1`, `enable_dc=4`).
+- El NVMe Micron (`PMC0:SOUTHPORT_C`) reporta LTR de `5.08 ms` (permite `PC10`).
+- **El único bloqueador era `PMC0:XHCI`** con LTR `0.30 ms` (`307200 ns`) provocado por el receptor USB Logitech (`046d:c539`) en `power/control=on`.
+
+| Métrica (`turbostat -i 5`) | Con dongle Logitech (`on`) | Sin dongle Logitech | Impacto |
+| :--- | :---: | :---: | :---: |
+| **`Pkg%pc8`** | `0.00%` | **`8.41%`** | Desbloqueado |
+| **`Pk%pc10`** | **`0.00%`** | **`40.07%`** | **De 0% a 40%** |
+| **`PkgWatt`** | `2.67 W` | **`1.67 W`** | **`-1.00 W` (-37%)** |
+| **`Busy%`** | `1.25%` | **`0.52%`** | **-58%** |
+| **`IRQ` (en 5 s)** | `12.977` | **`5.784`** | **-55%** |
+
+**Solución adoptada en `kde/scripts/ultra-eco`:**
+- En **`ultra-eco on`**, los dispositivos USB HID usan `power/control=auto` con **`autosuspend_delay_ms=30000` (30 s)** en vez de los `2000 ms` por defecto: no se corta mientras usás el mouse y, tras 30 s sin moverlo, desbloquea `PC8`/`PC10` ahorrando ~1.0 W.
+- En **`eco120`**, **`balanced`** y **`off`**, los dispositivos HID permanecen en `on`.

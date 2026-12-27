@@ -50,11 +50,17 @@ set_epp() {
 }
 
 set_usb_autosuspend() {
+    local hid_mode="${1:-on}"
+    local hid_delay_ms="${2:-30000}"
     for dev in /sys/bus/usb/devices/[0-9]*-[0-9]*; do
         [ -w "$dev/power/control" ] || continue
         if grep -q '^03$' "$dev"/[0-9]*-*/bInterfaceClass 2>/dev/null; then
-            # Nunca suspender receptores HID (mouse/teclado) para evitar cortes
-            echo "on" > "$dev/power/control" 2>/dev/null || true
+            if [ "$hid_mode" = "auto" ]; then
+                [ -w "$dev/power/autosuspend_delay_ms" ] && echo "$hid_delay_ms" > "$dev/power/autosuspend_delay_ms" 2>/dev/null || true
+                echo "auto" > "$dev/power/control" 2>/dev/null || true
+            else
+                echo "on" > "$dev/power/control" 2>/dev/null || true
+            fi
         else
             echo "auto" > "$dev/power/control" 2>/dev/null || true
         fi
@@ -120,7 +126,8 @@ case "$cmd" in
         echo 1000 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo quiet > "$PROFILE" 2>/dev/null || true
         set_epp power
-        set_usb_autosuspend
+        # En Ultra-Eco: HID entra en auto tras 30s sin uso para desbloquear PC8/PC10 (-1.0W) sin cortes activos
+        set_usb_autosuspend auto 30000
         echo 6000 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 5 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo ULTRA-ECO (eco_v3_all22, 22 hilos sin hotplug) activado."
@@ -143,7 +150,7 @@ case "$cmd" in
         echo 1400 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_power
-        set_usb_autosuspend
+        set_usb_autosuspend on
         echo 1500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 2 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo ECO-120 (eq_r2_p2400, 22 hilos) activado."
@@ -166,6 +173,7 @@ case "$cmd" in
         echo 1400 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_power
+        set_usb_autosuspend on
         echo 500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 0 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo EQUILIBRADO OPT (eq_r2_p2800, 22 hilos) activado."
@@ -186,6 +194,7 @@ case "$cmd" in
         echo 2250 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_performance
+        set_usb_autosuspend on
         echo 500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 0 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo NORMAL (stock 22 hilos, 65W/120W, 2250 MHz) restaurado."
