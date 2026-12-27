@@ -1,0 +1,20 @@
+# Fragmento para ~/.config/powerdevilrc (KDE Plasma 6)
+# Automatización AC <-> Batería <-> Batería Baja sin daemons extra
+
+[AC][Performance]
+PowerProfile=balanced
+
+[AC][RunScript]
+ProfileLoadCommand=sh -c "sudo -n /home/kes/.local/bin/ultra-eco off; sleep 7 && powerprofilesctl set balanced"
+
+[Battery][Performance]
+PowerProfile=power-saver
+
+[Battery][RunScript]
+ProfileLoadCommand=sh -c "sleep 2 && sudo -n /home/kes/.local/bin/ultra-eco eco120"
+
+[LowBattery][Performance]
+PowerProfile=power-saver
+
+[LowBattery][RunScript]
+ProfileLoadCommand=sh -c "sleep 2 && sudo -n /home/kes/.local/bin/ultra-eco on"

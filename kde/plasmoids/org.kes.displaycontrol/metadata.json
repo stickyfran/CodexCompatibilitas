@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kes@cachyos",
+                "Name": "Kes"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Alternador rápido de 120Hz/60Hz y HDR On/Off",
+        "Icon": "video-display",
+        "Id": "org.kes.displaycontrol",
+        "Name": "DisplayControl",
+        "Version": "1.0",
+        "Website": ""
+    },
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

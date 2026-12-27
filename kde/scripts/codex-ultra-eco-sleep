@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Hook de systemd-sleep para evitar cuelgues de s2idle con núcleos offline en Meteor Lake
+STATE_FILE="/run/codex-ultra-eco.pre-sleep"
+ULTRA_ECO="/home/kes/.local/bin/ultra-eco"
+
+case "${1:-}" in
+  pre)
+    THREADS="$(nproc)"
+    if [ "$THREADS" -le 8 ]; then
+      echo "on" > "$STATE_FILE"
+      "$ULTRA_ECO" off >/dev/null 2>&1 || true
+    elif [ "$THREADS" -le 12 ]; then
+      echo "eco120" > "$STATE_FILE"
+      "$ULTRA_ECO" off >/dev/null 2>&1 || true
+    else
+      rm -f "$STATE_FILE"
+    fi
+    ;;
+  post)
+    if [ -f "$STATE_FILE" ]; then
+      MODE="$(cat "$STATE_FILE")"
+      rm -f "$STATE_FILE"
+      # Si se enchufó mientras dormía, no reactivar modo eco
+      if [ "$(cat /sys/class/power_supply/ADP0/online 2>/dev/null || echo 0)" = "0" ]; then
+        sleep 1
+        "$ULTRA_ECO" "$MODE" >/dev/null 2>&1 || true
+      fi
+    fi
+    ;;
+esac

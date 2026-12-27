@@ -1,0 +1,2 @@
+# Habilitar Runtime PM automático en dispositivos PCI (NVMe, Wi-Fi, GNA, etc.) para permitir PC8/PC10
+ACTION=="add", SUBSYSTEM=="pci", ATTR{power/control}="auto"

@@ -147,6 +147,8 @@ cd fixes/<modelo-seleccionado>/
 
 - [`docs/ROADMAP_LAPTOPS.md`](docs/ROADMAP_LAPTOPS.md): **Listado maestro completo de los 10.221 modelos detectados**, organizados por año (2013-2026), fabricante OEM, System ID / MTM y componentes.
 - [`fixes/`](fixes/): Catálogo de 10.221 carpetas organizadas por modelo conteniendo sus scripts de aprovisionamiento `install-all.sh`.
+- [`kde/`](kde/): Widget de KDE Plasma 6 (`org.kes.displaycontrol`), perfiles Pareto (`ultra-eco`), hooks de `systemd-sleep` / PowerDevil y reglas Zero-Daemon.
+- [`bench/`](bench/): Suite de benchmarking Energía vs. Fluidez ([`codex-bench.sh`](codex-bench.sh)) para encontrar la frontera de Pareto en cualquier laptop.
 - [`src/deepslop/`](src/deepslop/): Motor CLI, parsers de catálogos OEM, descargador multi-hilo y generador de parches.
 - [`docs/`](docs/): Documentación técnica adicional y desgloses por familia de hardware.
 - [`BUILD.md`](BUILD.md): Guía técnica completa de compilación, empaquetado, requisitos de kernel y CI/CD.
