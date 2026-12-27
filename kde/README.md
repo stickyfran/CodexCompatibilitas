@@ -22,11 +22,14 @@ kde/
 
 ## ⚡ Perfiles Calibrados (ASUS Vivobook S 15 OLED — Meteor Lake-H)
 
-| Perfil | Hilos Activos | Turbo / Max Perf | RAPL (PL1/PL2) | GPU Max | Consumo Medio |
+Resultados de 23 presets medidos con `power-bench` (`scaling_max_freq` por núcleo + `RAPL PL1/PL2/PL4`):
+
+| Perfil | Hilos Activos | Cap P / E | RAPL (PL1/PL2/PL4) | GPU Max | Package RAPL Medio |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`ultra-eco on`** | 7 (`cpu0 + 4E + 2LPE`) | OFF / 35% | 6 W / 8 W | 800 MHz | **~7.2 W** (Idle 4.87 W) |
-| **`ultra-eco eco120`** | 11 (`cpu0 + 8E + 2LPE`) | ON / 60% | 10 W / 12 W | 1000 MHz | **~8.1 W** @ 120 Hz |
-| **`ultra-eco off`** | 22 (`6P + 8E + 2LPE`) | ON / 100% | 65 W / 65 W | 2250 MHz | Modo fábrica / AC |
+| **`ultra-eco on`** | 7 (`cpu0 + 4E + 2LPE`) | 1.4 / 2.8 GHz | 6 / 8 / 15 W | 1000 MHz | **3.44 W** *(Idle 2.12 W, Burst 22.0 J)* |
+| **`ultra-eco eco120`** | 22 (sin hotplug) | 2.4 / 3.8 GHz | 20 / 28 / 45 W | 1400 MHz | **5.22 W** *(116.3 FPS @ 120 Hz, 59 °C)* |
+| **`ultra-eco balanced`** | 22 (sin hotplug) | 2.8 / 3.8 GHz | 25 / 35 / 55 W | 1400 MHz | **5.56 W** *(118.0 FPS @ 120 Hz, 63 °C)* |
+| **`ultra-eco off`** | 22 (`6P + 8E + 2LPE`) | Libre | 65 / 65 / 120 W | 2250 MHz | 9.97 W *(stock fábrica, 93 °C)* |
 
 ## 🚀 Instalación
 

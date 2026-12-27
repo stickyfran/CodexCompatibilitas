@@ -336,7 +336,7 @@ PlasmaExtras.Representation {
                             Layout.alignment: Qt.AlignHCenter
                         }
                         QQC2.Label {
-                            text: "~8.1W · 120Hz"
+                            text: "P2.4 · 22 hilos"
                             font.pixelSize: 10
                             opacity: 0.85
                             color: btnEco120.isActive ? "#E0F2FE" : Kirigami.Theme.textColor

@@ -2,10 +2,11 @@
 # ==============================================================================
 # ultra-eco — Perfiles Zero-Daemon calibrados por Pareto (Meteor Lake S5506MA)
 # Uso:
-#   sudo ultra-eco on      -> Ganador 60Hz (14_extreme_4e_lpe): 7 hilos (1P+4E+2LPE), 6W/8W, GPU 800 MHz (~7.2W)
-#   sudo ultra-eco eco120  -> Ganador 120Hz (08_e_cores_turbo): 11 hilos (1P+8E+2LPE), 10W/12W, GPU 1000 MHz (~8.1W)
-#   sudo ultra-eco off     -> Restaura todos los cores (0-21) y valores normales de fábrica
-#   ultra-eco status       -> Muestra el estado actual y consumo en Watts
+#   sudo ultra-eco on        -> Ultra-Eco (eco_r2_1p4e_asym): 7 hilos, P 1.4GHz / E 2.8GHz, 6W/8W/PL4 15W, GPU 1000 MHz
+#   sudo ultra-eco eco120    -> Eco-120 (eq_r2_p2400): 22 hilos, P 2.4GHz / E 3.8GHz, 20W/28W/PL4 45W, GPU 1400 MHz
+#   sudo ultra-eco balanced  -> Equilibrado Opt (eq_r2_p2800): 22 hilos, P 2.8GHz / E 3.8GHz, 25W/35W/PL4 55W, GPU 1400 MHz
+#   sudo ultra-eco off       -> Stock fábrica: 22 hilos, Turbo libre, 65W/65W/PL4 120W, GPU 2250 MHz
+#   ultra-eco status         -> Muestra el estado actual y consumo en Watts
 # ==============================================================================
 set -euo pipefail
 
@@ -21,6 +22,21 @@ set_cpu_range() {
     for i in $(seq "$start" "$end"); do
         local f="/sys/devices/system/cpu/cpu${i}/online"
         [ -w "$f" ] && echo "$state" > "$f" 2>/dev/null || true
+    done
+}
+
+set_range_max_freq() {
+    local start="$1" end="$2" mhz="$3"
+    for i in $(seq "$start" "$end"); do
+        local f="/sys/devices/system/cpu/cpu${i}/cpufreq/scaling_max_freq"
+        local max_f="/sys/devices/system/cpu/cpu${i}/cpufreq/cpuinfo_max_freq"
+        if [ -w "$f" ]; then
+            if [ "$mhz" = "max" ] && [ -r "$max_f" ]; then
+                cat "$max_f" > "$f" 2>/dev/null || true
+            else
+                echo "$((mhz * 1000))" > "$f" 2>/dev/null || true
+            fi
+        fi
     done
 }
 
@@ -44,34 +60,35 @@ set_usb_autosuspend() {
 }
 
 show_status() {
-    local no_turbo max_perf pl1 pl2 gpu_max gpu_boost prof online_cpus bat_w="N/A"
+    local no_turbo max_perf pl1 pl2 pl4 gpu_max prof online_cpus p0_max e12_max bat_w="N/A"
     no_turbo="$(cat "$PSTATE/no_turbo" 2>/dev/null || echo "?")"
     max_perf="$(cat "$PSTATE/max_perf_pct" 2>/dev/null || echo "?")"
     pl1="$(awk '{printf "%.1f W", $1/1e6}' "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || echo "?")"
     pl2="$(awk '{printf "%.1f W", $1/1e6}' "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || echo "?")"
+    pl4="$(awk '{printf "%.1f W", $1/1e6}' "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || echo "?")"
     gpu_max="$(cat "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || echo "?")"
-    gpu_boost="$(cat "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || echo "?")"
     prof="$(cat "$PROFILE" 2>/dev/null || echo "?")"
     online_cpus="$(nproc)"
+    p0_max="$(awk '{printf "%.0f", $1/1000}' /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq 2>/dev/null || echo "0")"
+    e12_max="$(awk '{printf "%.0f", $1/1000}' /sys/devices/system/cpu/cpu12/cpufreq/scaling_max_freq 2>/dev/null || echo "0")"
 
     if [ -r /sys/class/power_supply/BAT0/current_now ] && [ -r /sys/class/power_supply/BAT0/voltage_now ]; then
         bat_w="$(paste /sys/class/power_supply/BAT0/current_now /sys/class/power_supply/BAT0/voltage_now | awk '{printf "%.2f W", $1*$2/1e12}')"
     fi
 
-    if [ "$no_turbo" = "1" ] && [ "$gpu_max" = "800" ] && [ "$online_cpus" -le 8 ]; then
-        echo "🟢 Modo ULTRA-ECO (14_extreme_4e_lpe): ACTIVO"
-    elif [ "$online_cpus" -le 12 ] && [ "$gpu_max" = "1000" ]; then
-        echo "🔵 Modo ECO-120 (08_e_cores_turbo_120hz): ACTIVO"
-    elif [ "$no_turbo" = "1" ] && [ "$gpu_max" = "800" ]; then
-        echo "🟢 Modo ULTRA-ECO: ACTIVO"
+    if [ "$online_cpus" -le 8 ] && [ "$gpu_max" = "1000" ]; then
+        echo "🟢 Modo ULTRA-ECO (eco_r2_1p4e_asym): ACTIVO"
+    elif [ "$online_cpus" -eq 22 ] && [ "$p0_max" -le 2450 ] && [ "$gpu_max" = "1400" ]; then
+        echo "🔵 Modo ECO-120 (eq_r2_p2400): ACTIVO"
+    elif [ "$online_cpus" -eq 22 ] && [ "$p0_max" -le 2850 ] && [ "$gpu_max" = "1400" ]; then
+        echo "🟣 Modo EQUILIBRADO OPT (eq_r2_p2800): ACTIVO"
     else
-        echo "⚪ Modo NORMAL: ACTIVO"
+        echo "⚪ Modo NORMAL (stock): ACTIVO"
     fi
     echo "  • Hilos Online    : ${online_cpus} / 22"
-    echo "  • CPU Turbo Boost : $([ "$no_turbo" = "1" ] && echo "APAGADO (no_turbo=1)" || echo "ACTIVO (no_turbo=0)")"
-    echo "  • CPU Max Perf    : ${max_perf}%"
-    echo "  • SoC RAPL PL1/PL2: ${pl1} / ${pl2}"
-    echo "  • GPU Max / Boost : ${gpu_max} MHz / ${gpu_boost} MHz"
+    echo "  • Cap P / E       : ${p0_max} MHz / ${e12_max} MHz (no_turbo=${no_turbo}, max_perf=${max_perf}%)"
+    echo "  • RAPL PL1/PL2/PL4: ${pl1} / ${pl2} / ${pl4}"
+    echo "  • GPU Max         : ${gpu_max} MHz"
     echo "  • ACPI Profile    : ${prof}"
     echo "  • Consumo Batería : ${bat_w}"
 }
@@ -87,60 +104,97 @@ case "$cmd" in
     on)
         require_root
         set_cpu_range 1 21 1
-        echo 1 > "$PSTATE/no_turbo"
-        echo 35 > "$PSTATE/max_perf_pct"
+        echo active > "$PSTATE/status" 2>/dev/null || true
+        echo 0 > "$PSTATE/hwp_dynamic_boost" 2>/dev/null || true
+        echo 0 > "$PSTATE/no_turbo"
+        echo 100 > "$PSTATE/max_perf_pct"
+        set_range_max_freq 0 11 1400
+        set_range_max_freq 12 19 2800
+        set_range_max_freq 20 21 2000
         echo 6000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
         echo 8000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
-        echo 800 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
-        echo 800 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
+        echo 15000000 > "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || true
+        echo 1000 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
+        echo 1000 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo quiet > "$PROFILE" 2>/dev/null || true
         set_epp power
         set_usb_autosuspend
         echo 6000 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 5 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         set_cpu_range 1 15 0
-        echo "✓ Modo ULTRA-ECO (14_extreme_4e_lpe) activado."
+        echo "✓ Modo ULTRA-ECO (eco_r2_1p4e_asym) activado."
         show_status
         ;;
     eco120)
         require_root
         set_cpu_range 1 21 1
+        echo active > "$PSTATE/status" 2>/dev/null || true
+        echo 0 > "$PSTATE/hwp_dynamic_boost" 2>/dev/null || true
         echo 0 > "$PSTATE/no_turbo"
-        echo 60 > "$PSTATE/max_perf_pct"
-        echo 10000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
-        echo 12000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
-        echo 1000 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
-        echo 1000 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
-        echo quiet > "$PROFILE" 2>/dev/null || true
+        echo 100 > "$PSTATE/max_perf_pct"
+        set_range_max_freq 0 11 2400
+        set_range_max_freq 12 19 3800
+        set_range_max_freq 20 21 2500
+        echo 20000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
+        echo 28000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
+        echo 45000000 > "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || true
+        echo 1400 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
+        echo 1400 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
+        echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_power
         set_usb_autosuspend
         echo 1500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 2 > /proc/sys/vm/laptop_mode 2>/dev/null || true
-        set_cpu_range 1 11 0
-        echo "✓ Modo ECO-120 (08_e_cores_turbo_120hz) activado."
+        echo "✓ Modo ECO-120 (eq_r2_p2400, 22 hilos) activado."
+        show_status
+        ;;
+    balanced)
+        require_root
+        set_cpu_range 1 21 1
+        echo active > "$PSTATE/status" 2>/dev/null || true
+        echo 0 > "$PSTATE/hwp_dynamic_boost" 2>/dev/null || true
+        echo 0 > "$PSTATE/no_turbo"
+        echo 100 > "$PSTATE/max_perf_pct"
+        set_range_max_freq 0 11 2800
+        set_range_max_freq 12 19 3800
+        set_range_max_freq 20 21 2500
+        echo 25000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
+        echo 35000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
+        echo 55000000 > "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || true
+        echo 1400 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
+        echo 1400 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
+        echo balanced > "$PROFILE" 2>/dev/null || true
+        set_epp balance_power
+        echo 500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
+        echo 0 > /proc/sys/vm/laptop_mode 2>/dev/null || true
+        echo "✓ Modo EQUILIBRADO OPT (eq_r2_p2800, 22 hilos) activado."
         show_status
         ;;
     off)
         require_root
         set_cpu_range 1 21 1
+        echo active > "$PSTATE/status" 2>/dev/null || true
+        echo 0 > "$PSTATE/hwp_dynamic_boost" 2>/dev/null || true
         echo 0 > "$PSTATE/no_turbo"
         echo 100 > "$PSTATE/max_perf_pct"
+        set_range_max_freq 0 21 max
         echo 65000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
         echo 65000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
+        echo 120000000 > "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || true
         echo 2250 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
         echo 2250 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_performance
         echo 500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 0 > /proc/sys/vm/laptop_mode 2>/dev/null || true
-        echo "✓ Modo NORMAL restaurado (22 hilos online, Turbo, 65W, 2250 MHz)."
+        echo "✓ Modo NORMAL (stock 22 hilos, 65W/120W, 2250 MHz) restaurado."
         show_status
         ;;
     status)
         show_status
         ;;
     *)
-        echo "Uso: ultra-eco {on|eco120|off|status}" >&2
+        echo "Uso: ultra-eco {on|eco120|balanced|off|status}" >&2
         exit 1
         ;;
 esac

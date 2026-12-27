@@ -33,12 +33,11 @@ PlasmoidItem {
                 root.busy = false;
             } else if (sourceName.indexOf("cpu12/online") !== -1) {
                 var parts = stdout.trim().split(/\s+/);
-                var c1 = parts[0] || "1";
-                var c12 = parts[1] || "1";
-                var noTurbo = parts[2] || "0";
-                if (c12 === "0" || noTurbo === "1") {
+                var c12 = parts[0] || "1";
+                var p0MaxKhz = parseInt(parts[1] || "4500000", 10);
+                if (c12 === "0") {
                     root.ecoMode = "ultra";
-                } else if (c1 === "0") {
+                } else if (p0MaxKhz <= 2450000) {
                     root.ecoMode = "eco120";
                 } else {
                     root.ecoMode = "normal";
@@ -62,7 +61,7 @@ PlasmoidItem {
 
     function refreshState() {
         executable.exec("kscreen-doctor -j");
-        executable.exec("cat /sys/devices/system/cpu/cpu1/online /sys/devices/system/cpu/cpu12/online /sys/devices/system/cpu/intel_pstate/no_turbo");
+        executable.exec("cat /sys/devices/system/cpu/cpu12/online /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq");
     }
 
     function parseState(rawJson) {
@@ -159,7 +158,7 @@ PlasmoidItem {
             ppdArg = "power-saver";
         } else if (mode === "eco120") {
             ecoArg = "eco120";
-            ppdArg = "power-saver";
+            ppdArg = "balanced";
             screenCmd = " && kscreen-doctor output." + root.outputName + ".mode." + root.mode120Id;
         }
         executable.exec("bash -c 'powerprofilesctl set " + ppdArg + " 2>/dev/null; (sudo -n /home/kes/.local/bin/ultra-eco " + ecoArg + " || pkexec /home/kes/.local/bin/ultra-eco " + ecoArg + ")" + screenCmd + "'");
