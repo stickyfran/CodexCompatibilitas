@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ultra-eco — Perfiles Zero-Daemon calibrados por Pareto (Meteor Lake S5506MA)
+# ultra-eco — Perfiles Zero-Daemon calibrados por Pareto ABBA (Meteor Lake S5506MA)
+# TODOS los perfiles mantienen los 22 hilos online (CERO riesgo en suspensión s2idle)
+#
 # Uso:
-#   sudo ultra-eco on        -> Ultra-Eco (eco_r2_1p4e_asym): 7 hilos, P 1.4GHz / E 2.8GHz, 6W/8W/PL4 15W, GPU 1000 MHz
-#   sudo ultra-eco eco120    -> Eco-120 (eq_r2_p2400): 22 hilos, P 2.4GHz / E 3.8GHz, 20W/28W/PL4 45W, GPU 1400 MHz
-#   sudo ultra-eco balanced  -> Equilibrado Opt (eq_r2_p2800): 22 hilos, P 2.8GHz / E 3.8GHz, 25W/35W/PL4 55W, GPU 1400 MHz
-#   sudo ultra-eco off       -> Stock fábrica: 22 hilos, Turbo libre, 65W/65W/PL4 120W, GPU 2250 MHz
+#   sudo ultra-eco on        -> Ultra-Eco (eco_v3_all22): 22 hilos, P 1.4 / E 2.6 GHz, 8/10/18W, GPU 1000 MHz (Idle 6.88W)
+#   sudo ultra-eco eco120    -> Eco-120 (eq_r2_p2400): 22 hilos, P 2.4 / E 3.8 GHz, 20/28/45W, GPU 1400 MHz (12.19W, 0 drops 4K60)
+#   sudo ultra-eco balanced  -> Equilibrado Opt (eq_r2_p2800): 22 hilos, P 2.8 / E 3.8 GHz, 25/35/55W, GPU 1400 MHz (12.56W)
+#   sudo ultra-eco off       -> Stock fábrica: 22 hilos, Turbo libre, 65/65/120W, GPU 2250 MHz
 #   ultra-eco status         -> Muestra el estado actual y consumo en Watts
 # ==============================================================================
 set -euo pipefail
@@ -76,8 +78,8 @@ show_status() {
         bat_w="$(paste /sys/class/power_supply/BAT0/current_now /sys/class/power_supply/BAT0/voltage_now | awk '{printf "%.2f W", $1*$2/1e12}')"
     fi
 
-    if [ "$online_cpus" -le 8 ] && [ "$gpu_max" = "1000" ]; then
-        echo "🟢 Modo ULTRA-ECO (eco_r2_1p4e_asym): ACTIVO"
+    if [ "$online_cpus" -eq 22 ] && [ "$p0_max" -le 1500 ] && [ "$gpu_max" = "1000" ]; then
+        echo "🟢 Modo ULTRA-ECO (eco_v3_all22): ACTIVO"
     elif [ "$online_cpus" -eq 22 ] && [ "$p0_max" -le 2450 ] && [ "$gpu_max" = "1400" ]; then
         echo "🔵 Modo ECO-120 (eq_r2_p2400): ACTIVO"
     elif [ "$online_cpus" -eq 22 ] && [ "$p0_max" -le 2850 ] && [ "$gpu_max" = "1400" ]; then
@@ -109,11 +111,11 @@ case "$cmd" in
         echo 0 > "$PSTATE/no_turbo"
         echo 100 > "$PSTATE/max_perf_pct"
         set_range_max_freq 0 11 1400
-        set_range_max_freq 12 19 2800
-        set_range_max_freq 20 21 2000
-        echo 6000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
-        echo 8000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
-        echo 15000000 > "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || true
+        set_range_max_freq 12 19 2600
+        set_range_max_freq 20 21 2200
+        echo 8000000 > "$RAPL/constraint_0_power_limit_uw" 2>/dev/null || true
+        echo 10000000 > "$RAPL/constraint_1_power_limit_uw" 2>/dev/null || true
+        echo 18000000 > "$RAPL/constraint_2_power_limit_uw" 2>/dev/null || true
         echo 1000 > "$GPU_GT0/rps_max_freq_mhz" 2>/dev/null || true
         echo 1000 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo quiet > "$PROFILE" 2>/dev/null || true
@@ -121,8 +123,7 @@ case "$cmd" in
         set_usb_autosuspend
         echo 6000 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 5 > /proc/sys/vm/laptop_mode 2>/dev/null || true
-        set_cpu_range 1 15 0
-        echo "✓ Modo ULTRA-ECO (eco_r2_1p4e_asym) activado."
+        echo "✓ Modo ULTRA-ECO (eco_v3_all22, 22 hilos sin hotplug) activado."
         show_status
         ;;
     eco120)

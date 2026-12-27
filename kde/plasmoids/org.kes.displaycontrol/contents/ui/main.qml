@@ -31,11 +31,9 @@ PlasmoidItem {
             if (sourceName.indexOf("kscreen-doctor -j") !== -1) {
                 root.parseState(stdout);
                 root.busy = false;
-            } else if (sourceName.indexOf("cpu12/online") !== -1) {
-                var parts = stdout.trim().split(/\s+/);
-                var c12 = parts[0] || "1";
-                var p0MaxKhz = parseInt(parts[1] || "4500000", 10);
-                if (c12 === "0") {
+            } else if (sourceName.indexOf("cpu0/cpufreq/scaling_max_freq") !== -1) {
+                var p0MaxKhz = parseInt(stdout.trim() || "4500000", 10);
+                if (p0MaxKhz <= 1500000) {
                     root.ecoMode = "ultra";
                 } else if (p0MaxKhz <= 2450000) {
                     root.ecoMode = "eco120";
@@ -61,7 +59,7 @@ PlasmoidItem {
 
     function refreshState() {
         executable.exec("kscreen-doctor -j");
-        executable.exec("cat /sys/devices/system/cpu/cpu12/online /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq");
+        executable.exec("cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq");
     }
 
     function parseState(rawJson) {

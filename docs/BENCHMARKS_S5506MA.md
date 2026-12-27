@@ -54,9 +54,24 @@ Resultados de las pruebas reproducibles ejecutadas con [`codex-bench.sh`](../cod
 | `eq_r2_p2600_gpu1400_bal` | 120 | 3.21 | 5.48 | 8.39 | **5.70** | 3 | 116.2 | 17 ms | 2.75% | 1.99s / 28.84J | 60 °C |
 | `eq_r2_stock_baseline` | 120 | 4.87 | 9.20 | 15.74 | **9.97** | 0 | 119.1 | 9 ms | 0.67% | 1.31s / **53.38J** | **93 °C** |
 
-## 🏆 Perfiles Adoptados en `kde/scripts/ultra-eco`
+## 🏆 Perfiles Adoptados en `kde/scripts/ultra-eco` (Finales — Todos 22 hilos sin hotplug)
 
-- **`ultra-eco on`** → `eco_r2_1p4e_asym_gpu1000_60` (7 hilos, P `1.4 GHz` / E `2.8 GHz` / LP-E `2.0 GHz`, `PL1/PL2/PL4 = 6/8/15 W`, GPU `1000 MHz`)
-- **`ultra-eco eco120`** → `eq_r2_p2400_gpu1400_bal` (22 hilos sin hotplug, P `2.4 GHz` / E `3.8 GHz`, `PL1/PL2/PL4 = 20/28/45 W`, GPU `1400 MHz`)
-- **`ultra-eco balanced`** → `eq_r2_p2800_gpu1400_bal` (22 hilos sin hotplug, P `2.8 GHz` / E `3.8 GHz`, `PL1/PL2/PL4 = 25/35/55 W`, GPU `1400 MHz`)
+- **`ultra-eco on`** → `eco_v3_all22_p1400_e2600_60` (22 hilos, P `1.4 GHz` / E `2.6 GHz` / LP-E `2.2 GHz`, `PL1/PL2/PL4 = 8/10/18 W`, GPU `1000 MHz`)
+- **`ultra-eco eco120`** → `eq_r2_p2400_gpu1400_bal` (22 hilos, P `2.4 GHz` / E `3.8 GHz`, `PL1/PL2/PL4 = 20/28/45 W`, GPU `1400 MHz`)
+- **`ultra-eco balanced`** → `eq_r2_p2800_gpu1400_bal` (22 hilos, P `2.8 GHz` / E `3.8 GHz`, `PL1/PL2/PL4 = 25/35/55 W`, GPU `1400 MHz`)
 - **`ultra-eco off`** → Stock fábrica (`22 hilos`, `PL1/PL2/PL4 = 65/65/120 W`, GPU `2250 MHz`)
+
+---
+
+## 🔋 Tanda 3 — Validación Final Real en Batería `BAT0` (ABBA ×2, Brillo 50%, `20261227_190227`)
+
+| Preset | Hz | Idle W | Video W | 4K60 W (drops) | Scroll W | **Media Pond. W** | FPS / P99 / Stutter | I/O (MB/s / J) | Archive (s / J) | Burst (s / J) | Fan Max |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `eco_r2_1p4e_asym_gpu1000_60` *(7 hilos)* | 60 | 8.41 | 9.04 | 8.32 (184) | 9.73 | **9.11** ±0.59 | 53.35 / 34ms / 11.56% | 1360.6 / 21.0J | 1.34s / 27.3J | 6.88s / 50.0J | 2580 RPM |
+| **`eco_v3_all22_p1400_e2600_60`** *(22 hilos)* | 60 | **6.88** | **8.94** | 8.72 (162) | 11.15 | **9.49** ±0.08 | 54.20 / 34ms / 10.14% | **2483.6 / 12.4J** | **0.27s / 6.32J** | 6.56s / 63.2J | 2580 RPM |
+| `eq_v3_p2200_gpu1400_bal` | 120 | 7.75 | 10.16 | 13.32 (2) | 14.48 | **12.14** ±0.42 | 117.00 / 17ms / 1.88% | 2864.3 / 14.4J | 0.27s / 7.64J | 5.41s / 63.9J | 2580 RPM |
+| **`eq_r2_p2400_gpu1400_bal`** | 120 | 7.89 | 9.94 | **12.82 (0)** | **14.62** | **12.19** ±0.20 | **117.95 / 12.5ms / 1.00%** | **2898.8 / 13.7J** | **0.24s / 7.24J** | 4.79s / 63.7J | 2580 RPM |
+| **`eq_r2_p2800_gpu1400_bal`** | 120 | 8.55 | 10.33 | **13.05 (0)** | 14.97 | **12.56** ±0.14 | 117.80 / 13ms / 1.44% | 2695.8 / 13.3J | 0.24s / 7.33J | 4.26s / 66.6J | 2610 RPM |
+| `eq_r2_stock_baseline` | 120 | 11.44 | 13.69 | 16.88 (0) | 23.31 | **18.20** ±0.16 | 119.40 / 9ms / 0.47% | 5142.6 / 13.1J | 0.15s / 6.93J | 3.11s / 115.5J | 2940 RPM |
+
+> **Nota `turbostat` (PC-states):** Incluso con los núcleos en **93.6% C10** y solo **1.00% `Busy%`**, mientras el escritorio Wayland está activo (`eDP-1` encendido, receptor USB Logitech `3-3` en `on`, ~1500 IRQ/s), `Pkg%pc8` y `Pk%pc10` permanecen en `0.00%` y el *uncore* en `1700 MHz` (~2.0 W de piso fijo del paquete).
