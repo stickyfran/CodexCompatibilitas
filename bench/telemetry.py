@@ -26,24 +26,9 @@ def _read_str(path: str) -> str:
         return ""
 
 
-def _find_battery_dir() -> Optional[str]:
-    for bat in sorted(glob.glob("/sys/class/power_supply/BAT*")):
-        if os.path.isdir(bat):
-            return bat
-    return None
-
-
-def _find_drm_gt_dir(gt_name: str = "gt0") -> Optional[str]:
-    for card in sorted(glob.glob("/sys/class/drm/card[0-9]*")):
-        gt = os.path.join(card, "gt", gt_name)
-        if os.path.isdir(gt):
-            return gt
-    return None
-
-
 def read_battery_watts() -> Optional[float]:
-    bat_dir = _find_battery_dir()
-    if not bat_dir:
+    bat_dir = "/sys/class/power_supply/BAT0"
+    if not os.path.isdir(bat_dir):
         return None
     p_now = _read_int(os.path.join(bat_dir, "power_now"))
     if p_now is not None:
@@ -56,17 +41,11 @@ def read_battery_watts() -> Optional[float]:
 
 
 def read_battery_status() -> str:
-    bat_dir = _find_battery_dir()
-    if not bat_dir:
-        return "Unknown"
-    return _read_str(os.path.join(bat_dir, "status")) or "Unknown"
+    return _read_str("/sys/class/power_supply/BAT0/status") or "Unknown"
 
 
 def read_battery_capacity() -> Optional[int]:
-    bat_dir = _find_battery_dir()
-    if not bat_dir:
-        return None
-    return _read_int(os.path.join(bat_dir, "capacity"))
+    return _read_int("/sys/class/power_supply/BAT0/capacity")
 
 
 def _trimmed_mean(values: List[float], trim_ratio: float = 0.1) -> Optional[float]:
@@ -86,6 +65,27 @@ def read_tcpu_celsius() -> Optional[float]:
             val = _read_int(os.path.join(z, "temp"))
             if val is not None:
                 return val / 1000.0
+    return None
+
+
+def read_fan_rpm_max() -> Optional[int]:
+    rpms: List[int] = []
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        for f in glob.glob(os.path.join(h, "fan*_input")):
+            val = _read_int(f)
+            if val is not None:
+                rpms.append(val)
+    return max(rpms) if rpms else None
+
+
+def read_gpu_act_freq_mhz() -> Optional[int]:
+    for path in (
+        "/sys/class/drm/card1/gt/gt0/rps_act_freq_mhz",
+        "/sys/class/drm/card0/gt/gt0/rps_act_freq_mhz",
+    ):
+        val = _read_int(path)
+        if val is not None:
+            return val
     return None
 
 
@@ -123,14 +123,14 @@ class TelemetrySampler:
         self._thread: Optional[threading.Thread] = None
         self._bat_samples: List[float] = []
         self._temp_samples: List[float] = []
+        self._fan_samples: List[int] = []
+        self._gpu_freq_samples: List[int] = []
         self._start_time: float = 0.0
         self._end_time: float = 0.0
         self._start_snap: Dict[str, Any] = {}
         self._end_snap: Dict[str, Any] = {}
 
     def _take_counter_snapshot(self) -> Dict[str, Any]:
-        gt0 = _find_drm_gt_dir("gt0")
-        gt1 = _find_drm_gt_dir("gt1")
         return {
             "pkg_uj": _read_int("/sys/class/powercap/intel-rapl:0/energy_uj"),
             "pkg_max_uj": _read_int("/sys/class/powercap/intel-rapl:0/max_energy_range_uj"),
@@ -138,8 +138,8 @@ class TelemetrySampler:
             "core_max_uj": _read_int("/sys/class/powercap/intel-rapl:0:0/max_energy_range_uj"),
             "uncore_uj": _read_int("/sys/class/powercap/intel-rapl:0:1/energy_uj"),
             "uncore_max_uj": _read_int("/sys/class/powercap/intel-rapl:0:1/max_energy_range_uj"),
-            "gt0_rc6_ms": _read_int(os.path.join(gt0, "rc6_residency_ms")) if gt0 else None,
-            "gt1_rc6_ms": _read_int(os.path.join(gt1, "rc6_residency_ms")) if gt1 else None,
+            "gt0_rc6_ms": _read_int("/sys/class/drm/card1/gt/gt0/rc6_residency_ms"),
+            "gt1_rc6_ms": _read_int("/sys/class/drm/card1/gt/gt1/rc6_residency_ms"),
             "cpuidle": _read_cpuidle_totals(),
         }
 
@@ -151,11 +151,19 @@ class TelemetrySampler:
             tc = read_tcpu_celsius()
             if tc is not None:
                 self._temp_samples.append(tc)
+            rpm = read_fan_rpm_max()
+            if rpm is not None:
+                self._fan_samples.append(rpm)
+            gf = read_gpu_act_freq_mhz()
+            if gf is not None:
+                self._gpu_freq_samples.append(gf)
             self._stop_evt.wait(self.interval_s)
 
     def start(self) -> None:
         self._bat_samples.clear()
         self._temp_samples.clear()
+        self._fan_samples.clear()
+        self._gpu_freq_samples.clear()
         self._stop_evt.clear()
         self._start_time = time.monotonic()
         self._start_snap = self._take_counter_snapshot()
@@ -226,16 +234,18 @@ class TelemetrySampler:
             "online_cpus": online,
             "temp_avg_c": round(statistics.mean(self._temp_samples), 1) if self._temp_samples else None,
             "temp_max_c": round(max(self._temp_samples), 1) if self._temp_samples else None,
+            "fan_avg_rpm": round(statistics.mean(self._fan_samples)) if self._fan_samples else None,
+            "fan_max_rpm": max(self._fan_samples) if self._fan_samples else None,
+            "gpu_act_avg_mhz": round(statistics.mean(self._gpu_freq_samples)) if self._gpu_freq_samples else None,
         }
 
 
 def check_sensors_summary() -> Dict[str, Any]:
-    gt0 = _find_drm_gt_dir("gt0")
     return {
         "battery_status": read_battery_status(),
         "battery_capacity_pct": read_battery_capacity(),
         "battery_w": round(read_battery_watts(), 2) if read_battery_watts() is not None else None,
         "rapl_readable": _read_int("/sys/class/powercap/intel-rapl:0/energy_uj") is not None,
-        "gpu_rc6_readable": bool(gt0 and _read_int(os.path.join(gt0, "rc6_residency_ms")) is not None),
+        "gpu_rc6_readable": _read_int("/sys/class/drm/card1/gt/gt0/rc6_residency_ms") is not None,
         "tcpu_c": read_tcpu_celsius(),
     }

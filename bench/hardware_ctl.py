@@ -12,18 +12,8 @@ from typing import Any, Dict, List, Optional
 
 PSTATE_DIR = "/sys/devices/system/cpu/intel_pstate"
 RAPL_DIR = "/sys/class/powercap/intel-rapl:0"
+GPU_GT0_DIR = "/sys/class/drm/card1/gt/gt0"
 PROFILE_PATH = "/sys/firmware/acpi/platform_profile"
-
-
-def _find_gpu_gt0_dir() -> str:
-    for card in sorted(glob.glob("/sys/class/drm/card[0-9]*")):
-        gt = os.path.join(card, "gt", "gt0")
-        if os.path.isdir(gt):
-            return gt
-    return "/sys/class/drm/card1/gt/gt0"
-
-
-GPU_GT0_DIR = _find_gpu_gt0_dir()
 
 
 def _read(path: str) -> str:
@@ -182,6 +172,26 @@ def _set_governor(gov: str) -> None:
         _write(g, gov)
 
 
+def get_backlight_info() -> Dict[str, Any]:
+    for bl in sorted(glob.glob("/sys/class/backlight/*")):
+        b_file = os.path.join(bl, "brightness")
+        m_file = os.path.join(bl, "max_brightness")
+        if os.path.exists(b_file) and os.path.exists(m_file):
+            cur = _read(b_file)
+            mx = _read(m_file)
+            if cur.isdigit() and mx.isdigit() and int(mx) > 0:
+                return {"path": b_file, "current": int(cur), "max": int(mx)}
+    return {}
+
+
+def set_backlight_pct(pct: int, bl_info: Dict[str, Any]) -> bool:
+    if not bl_info.get("path") or not bl_info.get("max"):
+        return False
+    clamped = max(5, min(100, int(pct)))
+    target = int(round((clamped / 100.0) * int(bl_info["max"])))
+    return _write(bl_info["path"], str(target))
+
+
 def capture_snapshot() -> Dict[str, Any]:
     online_map: Dict[int, int] = {}
     max_freq_map: Dict[int, str] = {}
@@ -230,6 +240,7 @@ def capture_snapshot() -> Dict[str, Any]:
         "usb_ctrl_map": usb_ctrl_map,
         "dirty_writeback": _read("/proc/sys/vm/dirty_writeback_centisecs"),
         "laptop_mode": _read("/proc/sys/vm/laptop_mode"),
+        "backlight": get_backlight_info(),
         "display": disp,
     }
 
@@ -407,6 +418,10 @@ def restore_snapshot(snap: Dict[str, Any]) -> None:
         _write("/proc/sys/vm/dirty_writeback_centisecs", snap["dirty_writeback"])
     if snap.get("laptop_mode"):
         _write("/proc/sys/vm/laptop_mode", snap["laptop_mode"])
+
+    bl = snap.get("backlight", {})
+    if bl.get("path") and bl.get("current") is not None:
+        _write(bl["path"], str(bl["current"]))
 
     disp = snap.get("display", {})
     if disp.get("current_hz"):

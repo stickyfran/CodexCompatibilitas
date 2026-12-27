@@ -22,6 +22,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 TEST_VIDEO_PATH = os.path.join(ASSETS_DIR, "test_1080p60_h264.mp4")
+TEST_VIDEO_4K_PATH = os.path.join(ASSETS_DIR, "test_4k60_hevc.mp4")
 
 
 def _desktop_user_env() -> tuple[str, int, int, Dict[str, str]]:
@@ -102,8 +103,40 @@ def _mpv_ipc_get(sock_path: str, prop: str) -> Any:
     return None
 
 
-def run_video_vaapi(seconds: float) -> Dict[str, Any]:
-    video_path = ensure_test_video()
+def ensure_test_video_4k() -> str:
+    os.makedirs(ASSETS_DIR, exist_ok=True)
+    if os.path.isfile(TEST_VIDEO_4K_PATH) and os.path.getsize(TEST_VIDEO_4K_PATH) > 100_000:
+        return TEST_VIDEO_4K_PATH
+
+    print("  [ffmpeg] Generando clip determinista 4K60 HEVC (10s)...")
+    cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=60:duration=10",
+        "-c:v", "libx265", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p",
+        TEST_VIDEO_4K_PATH,
+    ]
+    try:
+        subprocess.check_call(cmd)
+    except subprocess.CalledProcessError:
+        # Fallback a VP9 o H.264 4K si libx265 no estuviera disponible
+        cmd = [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=60:duration=10",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p",
+            TEST_VIDEO_4K_PATH,
+        ]
+        subprocess.check_call(cmd)
+    _, uid, gid, _ = _desktop_user_env()
+    try:
+        os.chown(TEST_VIDEO_4K_PATH, uid, gid)
+    except OSError:
+        pass
+    return TEST_VIDEO_4K_PATH
+
+
+def run_video_vaapi(seconds: float, video_path: Optional[str] = None) -> Dict[str, Any]:
+    if video_path is None:
+        video_path = ensure_test_video()
     _, uid, gid, _ = _desktop_user_env()
     ipc_dir = tempfile.mkdtemp(prefix="pb-mpv-")
     try:
@@ -147,6 +180,10 @@ def run_video_vaapi(seconds: float) -> Dict[str, Any]:
         "decoder_dropped_frames": int(dec_dropped) if isinstance(dec_dropped, (int, float)) else 0,
         "vo_delayed_frames": int(delayed) if isinstance(delayed, (int, float)) else 0,
     }
+
+
+def run_video_4k60_hevc(seconds: float) -> Dict[str, Any]:
+    return run_video_vaapi(seconds, video_path=ensure_test_video_4k())
 
 
 def run_web_scroll(seconds: float, target_hz: int = 60) -> Dict[str, Any]:
