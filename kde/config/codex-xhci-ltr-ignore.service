@@ -1,0 +1,12 @@
+[Unit]
+Description=CodexCompatibilitas: Ignore PMC0:XHCI LTR vote to allow PC8/PC10
+After=sys-kernel-debug.mount
+ConditionPathExists=/sys/kernel/debug/pmc_core/ltr_ignore
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo 4 > /sys/kernel/debug/pmc_core/ltr_ignore'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
