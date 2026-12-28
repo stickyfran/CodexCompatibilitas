@@ -145,6 +145,7 @@ cd fixes/<modelo-seleccionado>/
 
 ## 📂 Estructura del Repositorio
 
+- [`fixes/asus-vivobook-s-15-oled-s5506ma/README.md`](fixes/asus-vivobook-s-15-oled-s5506ma/README.md): **Guía maestra completa de referencia (ASUS Vivobook S 15 OLED S5506MA)** — audio Dolby, OLED/HDR/P3, teclado RGB, perfiles `ultra-eco`, `PC8/PC10` (`ltr_ignore=4`), widget KDE, PowerDevil y troubleshooting.
 - [`docs/ROADMAP_LAPTOPS.md`](docs/ROADMAP_LAPTOPS.md): **Listado maestro completo de los 10.221 modelos detectados**, organizados por año (2013-2026), fabricante OEM, System ID / MTM y componentes.
 - [`fixes/`](fixes/): Catálogo de 10.221 carpetas organizadas por modelo conteniendo sus scripts de aprovisionamiento `install-all.sh`.
 - [`kde/`](kde/): Widget de KDE Plasma 6 (`org.kes.displaycontrol`), perfiles Pareto (`ultra-eco`), hooks de `systemd-sleep` / PowerDevil y reglas Zero-Daemon.
