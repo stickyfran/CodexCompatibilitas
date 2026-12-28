@@ -127,8 +127,9 @@ case "$cmd" in
         echo 1000 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo quiet > "$PROFILE" 2>/dev/null || true
         set_epp power
-        # En Ultra-Eco: HID entra en auto tras 30s sin uso para desbloquear PC8/PC10 (-1.0W) sin cortes activos
-        set_usb_autosuspend auto 30000
+        # Desbloquear PC8/PC10 (-1.18W, UncMHz 1200) manteniendo el dongle USB siempre en 'on' (0 cortes)
+        [ -w /sys/kernel/debug/pmc_core/ltr_ignore ] && echo 4 > /sys/kernel/debug/pmc_core/ltr_ignore 2>/dev/null || true
+        set_usb_autosuspend on
         echo 6000 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 5 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo ULTRA-ECO (eco_v3_all22, 22 hilos sin hotplug) activado."
@@ -151,8 +152,9 @@ case "$cmd" in
         echo 1400 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_power
-        # En Eco-120: HID también entra en auto tras 30s sin uso para desbloquear PC8/PC10 (-1.0W)
-        set_usb_autosuspend auto 30000
+        # Desbloquear PC8/PC10 (-1.18W, UncMHz 1200) manteniendo el dongle USB siempre en 'on' (0 cortes)
+        [ -w /sys/kernel/debug/pmc_core/ltr_ignore ] && echo 4 > /sys/kernel/debug/pmc_core/ltr_ignore 2>/dev/null || true
+        set_usb_autosuspend on
         echo 1500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 2 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo ECO-120 (eq_r2_p2400, 22 hilos) activado."

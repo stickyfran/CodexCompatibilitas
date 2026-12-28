@@ -81,14 +81,15 @@ Mediante `turbostat` y `/sys/kernel/debug/pmc_core/ltr_show` se confirmó que:
 - El NVMe Micron (`PMC0:SOUTHPORT_C`) reporta LTR de `5.08 ms` (permite `PC10`).
 - **El único bloqueador era `PMC0:XHCI`** con LTR `0.30 ms` (`307200 ns`) provocado por el receptor USB Logitech (`046d:c539`) en `power/control=on`.
 
-| Métrica (`turbostat -i 5`) | Con dongle Logitech (`on`) | Sin dongle Logitech | Impacto |
+| Métrica (`turbostat -i 5`) | Con dongle (`on`) | Sin dongle | **Con dongle (`on`) + `ltr_ignore=4`** |
 | :--- | :---: | :---: | :---: |
-| **`Pkg%pc8`** | `0.00%` | **`8.41%`** | Desbloqueado |
-| **`Pk%pc10`** | **`0.00%`** | **`40.07%`** | **De 0% a 40%** |
-| **`PkgWatt`** | `2.67 W` | **`1.67 W`** | **`-1.00 W` (-37%)** |
-| **`Busy%`** | `1.25%` | **`0.52%`** | **-58%** |
-| **`IRQ` (en 5 s)** | `12.977` | **`5.784`** | **-55%** |
+| **`Pkg%pc8`** | `0.00%` | `8.41%` | **`39.72%`** |
+| **`Pk%pc10`** | `0.00%` | `40.07%` | **`5.61%`** *(45.3% PC8+PC10)* |
+| **`UncMHz`** | `1800 MHz` | `1800 MHz` | **`1200 MHz`** *(-600 MHz)* |
+| **`PkgWatt`** | `2.67 W` | `1.67 W` | **`1.49 W`** *(-1.18 W / -44%)* |
+| **`Busy%`** | `1.25%` | `0.52%` | **`0.51%`** |
+| **`IRQ` (en 5 s)** | `12.977` | `5.784` | **`3.539`** *(-73%)* |
 
 **Solución adoptada en `kde/scripts/ultra-eco`:**
-- En **`ultra-eco on`** y **`ultra-eco eco120`**, los dispositivos USB HID usan `power/wakeup=enabled` + `power/control=auto` con **`autosuspend_delay_ms=30000` (30 s)** en vez de los `2000 ms` por defecto: no se corta mientras usás el mouse y, tras 30 s sin moverlo, desbloquea `PC8`/`PC10` ahorrando ~1.0 W.
-- En **`balanced`** y **`off`**, los dispositivos HID permanecen en `on`.
+- En **`ultra-eco on`** y **`ultra-eco eco120`**, se mantiene el receptor USB HID **siempre en `on`** (0 cortes, 0 lag) y se aplica `echo 4 > /sys/kernel/debug/pmc_core/ltr_ignore` para ignorar el veto de `0.30 ms` de `PMC0:XHCI`.
+- En **`balanced`** y **`off`**, el mouse permanece en `on` (y `ltr_ignore` se limpia automáticamente al reiniciar si alguna vez se usa un DAC de audio USB sensible a latencia).
