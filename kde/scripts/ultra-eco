@@ -56,6 +56,7 @@ set_usb_autosuspend() {
         [ -w "$dev/power/control" ] || continue
         if grep -q '^03$' "$dev"/[0-9]*-*/bInterfaceClass 2>/dev/null; then
             if [ "$hid_mode" = "auto" ]; then
+                [ -w "$dev/power/wakeup" ] && echo "enabled" > "$dev/power/wakeup" 2>/dev/null || true
                 [ -w "$dev/power/autosuspend_delay_ms" ] && echo "$hid_delay_ms" > "$dev/power/autosuspend_delay_ms" 2>/dev/null || true
                 echo "auto" > "$dev/power/control" 2>/dev/null || true
             else
@@ -150,7 +151,8 @@ case "$cmd" in
         echo 1400 > "$GPU_GT0/rps_boost_freq_mhz" 2>/dev/null || true
         echo balanced > "$PROFILE" 2>/dev/null || true
         set_epp balance_power
-        set_usb_autosuspend on
+        # En Eco-120: HID también entra en auto tras 30s sin uso para desbloquear PC8/PC10 (-1.0W)
+        set_usb_autosuspend auto 30000
         echo 1500 > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
         echo 2 > /proc/sys/vm/laptop_mode 2>/dev/null || true
         echo "✓ Modo ECO-120 (eq_r2_p2400, 22 hilos) activado."

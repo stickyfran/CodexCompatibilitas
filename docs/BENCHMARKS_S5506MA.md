@@ -90,5 +90,5 @@ Mediante `turbostat` y `/sys/kernel/debug/pmc_core/ltr_show` se confirmó que:
 | **`IRQ` (en 5 s)** | `12.977` | **`5.784`** | **-55%** |
 
 **Solución adoptada en `kde/scripts/ultra-eco`:**
-- En **`ultra-eco on`**, los dispositivos USB HID usan `power/control=auto` con **`autosuspend_delay_ms=30000` (30 s)** en vez de los `2000 ms` por defecto: no se corta mientras usás el mouse y, tras 30 s sin moverlo, desbloquea `PC8`/`PC10` ahorrando ~1.0 W.
-- En **`eco120`**, **`balanced`** y **`off`**, los dispositivos HID permanecen en `on`.
+- En **`ultra-eco on`** y **`ultra-eco eco120`**, los dispositivos USB HID usan `power/wakeup=enabled` + `power/control=auto` con **`autosuspend_delay_ms=30000` (30 s)** en vez de los `2000 ms` por defecto: no se corta mientras usás el mouse y, tras 30 s sin moverlo, desbloquea `PC8`/`PC10` ahorrando ~1.0 W.
+- En **`balanced`** y **`off`**, los dispositivos HID permanecen en `on`.
